@@ -1,0 +1,369 @@
+# ircd.conf for an AfterNET server running the nefarious2 IRCv3 image.
+#
+# Copy this file to IRCD_DIR/ircd.conf (by default /srv/ircd/ircd.conf) and:
+#   1. replace every CHANGEME with your server's short name, so that
+#      CHANGEME.afternet.org becomes <name>.afternet.org;
+#   2. add your operators (see the Operator example below);
+#   3. put in the FILEHOST key a network admin gives you and enable that block.
+#
+# The file is read in this order, and later settings win:
+#   base.conf              generated at start from the IRCD_* settings:
+#                          server name and numeric, admin info, ports, classes
+#   this file's settings   operators, logs, the IRCv3 features
+#   gitsync/gitsync.conf   the network's shared configuration, pulled by gitsync
+#   the last block here    the few settings that must win over the network's
+#
+# Check a change before applying it (see README.md), then /REHASH.
+
+include "base.conf";
+
+
+# Operators. Make a password hash with:
+#   docker run --rm --entrypoint /home/nefarious/bin/umkpasswd \
+#     ghcr.io/evilnet/nefarious2:ircv3 -m bcrypt '<password>'
+#
+#Operator {
+#     name = "yournick";
+#     host = "*@*";
+#     password = "$BCRYPT$...";
+#     class = "Opers";
+#     local = no;
+#};
+
+
+# The settings below are network policy. Do not add or change features without
+# agreeing it with the network admins; many options must be the same on every
+# server.
+
+Features {
+    # The main log goes to `docker logs`.
+    "LOG" = "SYSTEM" "FILE" "ircd.log";
+    "LOG" = "SYSTEM" "LEVEL" "WARNING";
+
+    "LOG" = "USER" "FILE" "logs/ircd-user.log";
+    "LOG" = "USER" "LEVEL" "INFO";
+
+    "LOG" = "CONFIG" "FILE" "ircd.log";
+    "LOG" = "CONFIG" "LEVEL" "ERROR";
+
+    # Audit trail: low volume, high signal
+    "LOG" = "OPER" "FILE" "logs/ircd-oper.log";
+    "LOG" = "OPER" "LEVEL" "INFO";
+    "LOG" = "OPERKILL" "FILE" "logs/ircd-oper.log";
+    "LOG" = "OPERKILL" "LEVEL" "INFO";
+    "LOG" = "SERVKILL" "FILE" "logs/ircd-oper.log";
+    "LOG" = "SERVKILL" "LEVEL" "INFO";
+    "LOG" = "OPERMODE" "FILE" "logs/ircd-oper.log";
+    "LOG" = "OPERMODE" "LEVEL" "INFO";
+
+    # Network state, bans and shuns
+    "LOG" = "GLINE" "FILE" "logs/ircd-net.log";
+    "LOG" = "GLINE" "LEVEL" "INFO";
+    "LOG" = "JUPE" "FILE" "logs/ircd-net.log";
+    "LOG" = "JUPE" "LEVEL" "INFO";
+    "LOG" = "NETWORK" "FILE" "logs/ircd-net.log";
+    "LOG" = "NETWORK" "LEVEL" "NOTICE";
+
+    # IAuth: only when something goes wrong
+    "LOG" = "IAUTH" "FILE" "logs/ircd-iauth.log";
+    "LOG" = "IAUTH" "LEVEL" "WARNING";
+};
+
+# Clients on the TLS ports get the bouncer class.
+Class {
+  name = "Bouncer";
+  pingfreq = 1 minutes 30 seconds;
+  sendq = 160000;
+  maxlinks = 1000;
+  bouncer = yes;
+  require_sasl = no;
+  usermode = "x";
+};
+
+Client {
+  class = "Bouncer";
+  port = 6697;
+  ip = "*";
+  maxlinks = 10;
+};
+
+Client {
+  class = "Bouncer";
+  port = 9998;
+  ip = "*";
+  maxlinks = 10;
+};
+
+Port {
+     port = 6697;
+     ssl = yes;
+     websocket = autodetect;
+};
+
+Port {
+     port = 9998;
+     ssl = yes;
+     websocket = autodetect;
+};
+
+# Paste service: long multiline messages are offered as a link. The compose file
+# publishes this port on 127.0.0.1 only; an HTTPS proxy on the server serves it
+# as PASTE_URL_BASE/p/<id> (see PASTE_URL_BASE below).
+Port {
+     port = 8444;
+     ssl = yes;
+     paste  = yes;
+};
+
+features {
+   # === Core IRCv3 capabilities ===
+   "CAP_multi_prefix" = "TRUE";
+   "CAP_userhost_in_names" = "TRUE";
+   "CAP_extended_join" = "TRUE";
+   "CAP_away_notify" = "TRUE";
+   "CAP_account_notify" = "TRUE";
+   "CAP_sasl" = "TRUE";
+   "CAP_server_time" = "TRUE";
+   "CAP_echo_message" = "TRUE";
+   "CAP_account_tag" = "TRUE";
+   "CAP_chghost" = "TRUE";
+   "CAP_invite_notify" = "TRUE";
+   "CAP_setname" = "TRUE";
+   "CAP_batch" = "TRUE";
+   "CAP_labeled_response" = "TRUE";
+   "CAP_standard_replies" = "TRUE";
+   "CAP_message_tags" = "TRUE";
+   "MSGID" = "TRUE";
+
+   # === Draft capabilities ===
+   "CAP_draft_no_implicit_names" = "TRUE";
+   "CAP_draft_extended_isupport" = "TRUE";
+   "CAP_draft_pre_away" = "TRUE";
+   "CAP_draft_multiline" = "TRUE";
+   "CAP_draft_chathistory" = "TRUE";
+   "CAP_draft_event_playback" = "TRUE";
+   "CAP_draft_message_redaction" = "TRUE";
+   "CAP_draft_metadata_2" = "TRUE";
+   "CAP_draft_webpush" = "TRUE";
+   "CAP_draft_bouncer" = "TRUE";
+
+   # === Off: these need support in services that AfterNET does not run ===
+   "CAP_draft_account_registration" = "FALSE";
+   "CAP_draft_channel_rename" = "FALSE";
+
+   # === Read marker (stored by the ircd) ===
+   "CAP_draft_read_marker" = "TRUE";
+
+   # === P10 protocol ===
+   # Must be TRUE on every IRCv3 server: message ids, session hints and
+   # client-only tags travel on it. Older servers and services are sent
+   # untagged copies.
+   "P10_MESSAGE_TAGS" = "TRUE";
+
+   # Clock-drift guard: a peer whose clock runs further ahead than this is
+   # refused. The same value on every server; keep NTP running.
+   "HLC_MAX_FORWARD_MS" = "60000";
+
+   "IPCHECK_SASL_REFUND" = "10";
+
+   # === Metadata ===
+   "METADATA_DB" = "metadata";
+   "METADATA_BURST" = "TRUE";
+   "METADATA_DB_NORDAHEAD" = "TRUE";
+
+   # === DNS blocklists (the lists themselves are at the end of this file) ===
+   "NATIVE_DNSBL" = "TRUE";
+   "DNSBL_TIMEOUT" = "5";
+   "DNSBL_CACHETIME" = "21600";
+   "DNSBL_BLOCKMSG" = "Sorry! Your connection has been rejected because of your internet address's poor reputation. You may try an authenticated login using SASL or Login-On-Connect (LOC) instead.";
+
+   # === GitSync: the network's shared configuration, from git ===
+   "GITSYNC_ENABLE" = "TRUE";
+   "GITSYNC_INTERVAL" = "300";
+   "GITSYNC_REPOSITORY" = "git@gitlab.com:afternet/linesync.git";
+   "GITSYNC_BRANCH" = "master";
+   "GITSYNC_LOCAL_PATH" = "gitsync/linesync";
+   "GITSYNC_CONF_FILE" = "gitsync/gitsync.conf";
+   # Your server's certificate, installed as tls/fullchain.pem.
+   "GITSYNC_CERT_TAG" = "CHANGEME.afternet.org-cert";
+
+   # The deploy key. The ircd creates it at the first sync; its public half
+   # (gitsync/ssh/id_ed25519.pub) needs read access to the repository.
+   "GITSYNC_SSH_KEY" = "gitsync/ssh/id_ed25519";
+
+   # gitlab.com's ecdsa-sha2-nistp256 host key,
+   # SHA256:HbW3g8zUjNSksFbqTiUWPWg2Bq1x8xdGUrliXFzSnUw
+   "GITSYNC_HOST_FINGERPRINT" = "1d:b5:b7:83:cc:d4:8c:d4:a4:b0:56:ea:4e:25:16:3d:68:36:06:ad:71:f3:17:46:52:b9:62:5c:5c:d2:9d:4c";
+
+   # === Chat history ===
+   "CHATHISTORY_PRIVATE" = "TRUE";
+   "CHATHISTORY_MAX" = "100";
+   "CHATHISTORY_DB" = "history";
+   "CHATHISTORY_RETENTION" = "14";
+   "CHATHISTORY_FEDERATION" = "TRUE";
+   "CHATHISTORY_FED_CHILDREN" = "TRUE";
+   "CHATHISTORY_TIMEOUT" = "5";
+   "CHATHISTORY_DB_NOSYNC" = "TRUE";
+   "CHATHISTORY_DB_SYNC_INTERVAL" = "10";
+   "CHATHISTORY_OPS_OVERRIDE" = "TRUE";
+   "CHATHISTORY_STORE" = "TRUE";
+   "CHATHISTORY_WRITE_FORWARD" = "FALSE";
+   "CHATHISTORY_USER_QUOTA" = "TRUE";
+   "CHATHISTORY_USER_QUOTA_PCT" = "10";
+   "CHATHISTORY_STRICT_PRESENCE" = "TRUE";
+   "CHATHISTORY_PRESENCE_MAX_INTERVALS" = "64";
+   # Channels that are not +H keep and serve history only for logged-in
+   # users. Must be the same on every server.
+   "CHATHISTORY_REQUIRE_AUTH" = "TRUE";
+   "EPHEMERAL_HISTORY_BYTES" = "65536";
+
+   # === Compression (zstd) ===
+   "COMPRESS_THRESHOLD" = "96";
+   "COMPRESS_LEVEL" = "3";
+
+   # === Multiline ===
+   "MULTILINE_MAX_BYTES" = "16384";
+   "MULTILINE_MAX_LINES" = "100";
+   "MULTILINE_COOLDOWN_DISCOUNT" = "75";
+   "BATCH_RATE_LIMIT" = "10";
+   "CLIENT_BATCH_TIMEOUT" = "30";
+
+   # === Bouncer ===
+   "BOUNCER_ENABLE" = "TRUE";
+   "BOUNCER_MAX_SESSIONS" = "5";
+   "BOUNCER_MAX_ALIASES" = "10";
+   "BOUNCER_SESSION_HOLD" = "129600";
+   "BOUNCER_DEFAULT_HOLD" = "FALSE";
+   "BOUNCER_AUTO_RESUME" = "TRUE";
+   "BOUNCER_AUTO_REPLAY" = "TRUE";
+   "BOUNCER_AUTO_REPLAY_LIMIT" = "100";
+   "BOUNCER_REQUIRE_TLS" = "FALSE";
+   "BOUNCER_MAX_HOLD" = "1209600";
+   "BOUNCER_HOLD_DECAY_PERCENT" = "66";
+   "BOUNCER_PERSIST" = "TRUE";
+
+   # === Paste service (multiline HTTP fallback) ===
+   "PASTE_TTL" = "129600";                 # 36 hours
+   "PASTE_MAX_SIZE" = "65536";             # 64 KB per paste
+   "PASTE_MAX_ENTRIES" = "100000";
+   # Links are PASTE_URL_BASE + "/p/<id>".
+   "PASTE_URL_BASE" = "https://CHANGEME.afternet.org";
+
+   "PASTE_MAX_CONNECTIONS" = "64";
+   "PASTE_REQUEST_TIMEOUT" = "30";
+   "PASTE_MAX_REQUEST_SIZE" = "4096";
+   "PASTE_RATE_LIMIT" = "60";
+
+   "PASTE_COMPRESS_THRESHOLD" = "128";
+   "PASTE_COMPRESS_LEVEL" = "3";
+
+   # === WebSocket ===
+   "DRAFT_WEBSOCKET" = "TRUE";
+   "WEBSOCKET_ORIGIN" = "*";
+
+   # === Network icon ===
+   "NETWORK_ICON"="https://www.afternet.org/lib/tpl/afternet2/images/logo.png";
+
+   # WEBPUSH_VAPID_PRIVKEY: leave unset. The key is shared between the
+   # servers over their links.
+};
+
+# File uploads. The url and key are the same on every server, so that a token
+# made on one is accepted by the file host. A network admin gives you the key:
+# put it in and remove the leading # from these five lines. The ircd does not
+# start with a made-up key.
+#Authtoken "FILEHOST" {
+#  url = "https://paste.boxlabs.uk/filehost";
+#  description = "File upload (paste.boxlabs.uk)";
+#  key = "KEY-FROM-A-NETWORK-ADMIN";
+#};
+
+include "gitsync/gitsync.conf";
+
+############################
+## DNS blocklists
+############################
+
+# AfterNET whitelist
+DNSBL {
+    name = "dnsbl.afternet.org";
+    host = "2";
+    action = whitelist;
+    reason = "whitelist";
+};
+
+# AfterNET RBL
+DNSBL {
+    name = "dnsbl.afternet.org";
+    host = "250";
+    action = block_anon;
+    reason = "afternetrbl";
+};
+
+# AfterNET cloud list
+DNSBL {
+    name = "dnsbl.afternet.org";
+    host = "251";
+    action = block_anon;
+    reason = "cloud";
+};
+
+# DroneBL
+DNSBL {
+    name = "dnsbl.dronebl.org";
+    host = "2,3,5,6,7,8,9,10,13,14,15";
+    action = block_anon;
+    reason = "dronebl";
+};
+
+# EFnet RBL: Tor
+DNSBL {
+    name = "rbl.efnetrbl.org";
+    host = "4";
+    action = block_anon;
+    reason = "tor";
+};
+
+# EFnet RBL: general
+DNSBL {
+    name = "rbl.efnetrbl.org";
+    host = "1,2,3,5";
+    action = block_anon;
+    reason = "efnetrbl";
+};
+
+# UCEProtect level 2 (mark only, no block)
+DNSBL {
+    name = "dnsbl-2.uceprotect.net";
+    host = "2";
+    action = mark;
+    reason = "uce-2";
+};
+
+# Tor exits (TorDNSEL)
+DNSBL {
+    name = "dnsel.torproject.org";
+    host = "2";
+    action = block_anon;
+    reason = "tor";
+};
+
+# CBL (Composite Blocking List): mark only
+DNSBL {
+    name = "cbl.abuseat.org";
+    host = "2";
+    action = mark;
+    reason = "cbl";
+};
+
+# Settings that must win over the network's shared configuration.
+features {
+   # === SASL ===
+   "SASL_SERVER" = "X3.AfterNET.Services";
+   "SASL_DEFAULT_MECHANISMS" = "PLAIN,EXTERNAL";
+
+   # The certificate lives in a mounted directory so that gitsync can replace
+   # it when it is renewed.
+   "SSL_CERTFILE" = "tls/fullchain.pem";
+   "SSL_KEYFILE" = "tls/privkey.pem";
+};

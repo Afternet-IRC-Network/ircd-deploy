@@ -6,6 +6,7 @@ This repository holds the standard way to run an AfterNET IRC server: the [nefar
 | --- | --- |
 | `compose.yaml` | The ircd. The same file for every server. |
 | `.env.example` | The settings that differ per server. |
+| `ircd.conf.example` | The starting configuration file for a server. |
 | `agent/` | The console's agent, which runs on each server. |
 
 Nothing in this repository is secret. Link passwords, operator passwords and TLS keys never go in here.
@@ -31,7 +32,7 @@ For the person who runs the server. You need an accepted link application first.
 
 - your server's name (`<name>.afternet.org`) and its numeric;
 - your server's name in the console;
-- your `ircd.conf` (see step 4).
+- the key for the file upload service (step 4).
 
 ### What you send back
 
@@ -78,9 +79,20 @@ The ircd runs as user id 1234 inside its container, which is why those directori
 
 ### 4. Put `ircd.conf` in place
 
-A network admin sends you the `ircd.conf` for your server. Save it as `/srv/ircd/ircd.conf`, readable by everyone (`chmod 644`). It must exist before the first start.
+Copy the starting file and put your server's short name into it. For `example.afternet.org` the short name is `example`:
 
-Add your own operators to it. If you ever send the file to someone, take the passwords out first.
+```bash
+sudo cp ircd-deploy/ircd.conf.example /srv/ircd/ircd.conf
+sudo sed -i 's/CHANGEME/example/g' /srv/ircd/ircd.conf
+sudo chmod 644 /srv/ircd/ircd.conf
+```
+
+Then edit `/srv/ircd/ircd.conf`:
+
+- **Operators:** add an `Operator` block for yourself. The file shows the block and the command that makes the password hash.
+- **File uploads:** put the key from the network admin into the `Authtoken "FILEHOST"` block and remove the `#` in front of its lines.
+
+Leave the rest as it is. Those settings are network policy and must match the other servers. If you ever send the file to someone, take the passwords and the key out first.
 
 ### 5. Put the TLS key in place
 
