@@ -15,7 +15,7 @@ Nothing in this repository is secret. Link passwords, operator passwords and TLS
 
 - **The ircd** is one container, `nefarious`, from the image `ghcr.io/evilnet/nefarious2`.
 - **Its files** live in one directory on the server, `/srv/ircd` unless you choose another: `ircd.conf`, the TLS key, the databases and the logs.
-- **The network's shared configuration** (links, network-wide settings, your server's certificate) comes from a private git repository. The ircd pulls it by itself every few minutes, using a deploy key that stays on your server.
+- **The network's shared configuration** (links, features, blocklists, your server's certificate) comes from a private git repository. The ircd pulls it by itself every few minutes, using a deploy key that stays on your server. IRCv3 servers follow its `ircv3` branch.
 - **The console** shows the server's state and logs, and can restart or upgrade the ircd. A small agent on your server connects out to it.
 
 ## What the console can do on your server
@@ -32,7 +32,6 @@ For the person who runs the server. You need an accepted link application first.
 
 - your server's name (`<name>.afternet.org`) and its numeric;
 - your server's name in the console;
-- the key for the file upload service (step 4);
 - your certificate's private key, encrypted so that only your server can read it (step 5).
 
 ### What you send back
@@ -97,12 +96,9 @@ sudo sed -i 's/CHANGEME/example/g' /srv/ircd/ircd.conf
 sudo chmod 644 /srv/ircd/ircd.conf
 ```
 
-Then edit `/srv/ircd/ircd.conf`:
+Then edit `/srv/ircd/ircd.conf` and add an `Operator` block for yourself. The file shows the block and the command that makes the password hash.
 
-- **Operators:** add an `Operator` block for yourself. The file shows the block and the command that makes the password hash.
-- **File uploads:** put the key from the network admin into the `Authtoken "FILEHOST"` block and remove the `#` in front of its lines.
-
-Leave the rest as it is. Those settings are network policy and must match the other servers. If you ever send the file to someone, take the passwords and the key out first.
+Leave the rest as it is. The file is short on purpose: the network's settings, such as the IRCv3 features and the blocklists, come from the shared configuration, so every server has the same ones. If you ever send the file to someone, take the passwords out first.
 
 ### 5. Put the TLS key in place
 
@@ -166,7 +162,7 @@ This repository changes only when the way the ircd is run changes: ports, mounts
 For each new server:
 
 1. DNS: `<name>.afternet.org`.
-2. Shared configuration: the server's Connect block and its certificate tag, and the server's deploy key as a read-only deploy key.
+2. Shared configuration: the server's Connect block and its certificate tag, and the server's deploy key as a read-only deploy key. Make changes on `master`, then merge `master` into `ircv3`, which is `master` plus the settings for IRCv3 servers.
 3. The private key of the server's certificate, encrypted to that same deploy key and sent to the server's admin:
 
    ```bash
