@@ -32,19 +32,20 @@ For the person who runs the server. You need an accepted link application first.
 
 - your server's name (`<name>.afternet.org`) and its numeric;
 - your server's name in the console;
-- the key for the file upload service (step 4).
+- the key for the file upload service (step 4);
+- your certificate's private key, encrypted so that only your server can read it (step 5).
 
 ### What you send back
 
-Neither of these is secret. Send them over IRC or email.
+Neither of these is secret. Send them by email, or as a paste.
 
 - the agent's public key (step 2);
-- the ircd's deploy key (step 6).
+- the ircd's deploy key (step 3).
 
 ### 1. Prepare the machine
 
 - An x86_64 Linux server with at least 512 MB of RAM and 3 GB of free disk.
-- [Docker Engine](https://docs.docker.com/engine/install/) with the Compose plugin.
+- [Docker Engine](https://docs.docker.com/engine/install/) with the Compose plugin, and the `age` tool (`sudo apt install age` on Debian and Ubuntu).
 - A synchronised clock. Other servers refuse a link from a server whose clock is off.
 - Inbound TCP ports open in your firewall and at your hosting provider: 6667, 6697, 7000 and 9998 for clients, and 4497 for the network link.
 - Outbound access to `komodo.afternet.org` and `ghcr.io` on port 443, and to `gitlab.com` on port 22.
@@ -68,14 +69,23 @@ Send the key on that line to the network admin. Until they add it, the agent's l
 
 The file already contains the console's own public key, so your agent will talk to AfterNET's console and no other.
 
-### 3. Create the ircd's directory
+### 3. Create the ircd's directory and its deploy key
 
 ```bash
-sudo mkdir -p /srv/ircd/{tls,gitsync,logs} /srv/ircd/data/{history,metadata,webpush}
+sudo mkdir -p /srv/ircd/{tls,gitsync/ssh,logs} /srv/ircd/data/{history,metadata,webpush}
+sudo ssh-keygen -q -t ed25519 -N "" -C "gitsync@nefarious" -f /srv/ircd/gitsync/ssh/id_ed25519
 sudo chown -R 1234:1234 /srv/ircd/tls /srv/ircd/gitsync /srv/ircd/logs /srv/ircd/data
+sudo cat /srv/ircd/gitsync/ssh/id_ed25519.pub
 ```
 
 The ircd runs as user id 1234 inside its container, which is why those directories belong to that id.
+
+The last command prints the deploy key's public half, one line starting `ssh-ed25519`. Send that line to the network admin. It does two jobs:
+
+- it lets your ircd read the network's shared configuration;
+- the network admin encrypts your certificate's private key to it, so that only your server can read the key (step 5).
+
+The private half, `id_ed25519`, never leaves your server.
 
 ### 4. Put `ircd.conf` in place
 
@@ -98,14 +108,17 @@ Leave the rest as it is. Those settings are network policy and must match the ot
 
 Your server's certificate is issued by AfterNET and reaches your server through the shared configuration. The ircd installs it as `/srv/ircd/tls/fullchain.pem` and keeps it current.
 
-The matching private key goes at `/srv/ircd/tls/privkey.pem`, owned by 1234 and mode 600. The network admin arranges it with you when the certificate is issued:
+The network admin sends you the matching private key as an encrypted file, `privkey.pem.age`. Decrypt it with your deploy key:
 
 ```bash
+sudo age -d -i /srv/ircd/gitsync/ssh/id_ed25519 -o /srv/ircd/tls/privkey.pem privkey.pem.age
 sudo chown 1234:1234 /srv/ircd/tls/privkey.pem
 sudo chmod 600 /srv/ircd/tls/privkey.pem
 ```
 
-### 6. Start the ircd and send its deploy key
+The key stays the same when the certificate is renewed, so this is done once.
+
+### 6. Start the ircd
 
 The network admin creates your ircd in the console and deploys it, or gives you the rights to. To start it by hand instead, from the `ircd-deploy` directory:
 
@@ -114,13 +127,7 @@ cp .env.example .env      # then fill in .env
 sudo docker compose up -d
 ```
 
-On its first start the ircd creates a deploy key for the shared configuration. With the standard `ircd.conf`, this shows its public half:
-
-```bash
-sudo cat /srv/ircd/gitsync/ssh/id_ed25519.pub
-```
-
-As an operator on your server, `/GITSYNC pubkey` shows the same key. Send it to the network admin. Once they have added it, the ircd picks up the network configuration at its next sync, or at once with `/GITSYNC force`.
+Once the network admin has added your deploy key, the ircd picks up the network configuration at its next sync, or at once when an operator gives the command `/GITSYNC force`. `/GITSYNC pubkey` shows the deploy key again.
 
 ### 7. Check
 
@@ -159,10 +166,17 @@ This repository changes only when the way the ircd is run changes: ports, mounts
 For each new server:
 
 1. DNS: `<name>.afternet.org`.
-2. Shared configuration: the server's Connect block, its certificate tag, and its deploy key (read-only) once the admin sends it.
-3. Console: a Server with the agent's public key, automatic image pruning off.
-4. Console: a Stack named `ircd-<name>` on that Server, tagged `ircd`, taking `compose.yaml` from this repository, with the project name `nefarious` and the server's values from `.env.example` as its Environment. Auto-update off.
-5. Console: the owner's access to their own Server and Stack.
+2. Shared configuration: the server's Connect block and its certificate tag, and the server's deploy key as a read-only deploy key.
+3. The private key of the server's certificate, encrypted to that same deploy key and sent to the server's admin:
+
+   ```bash
+   age -a -R <name>.pub -o privkey.pem.age privkey.pem
+   ```
+
+   `<name>.pub` is a file holding the one line the admin sent. The result is text and can go by email or as a paste.
+4. Console: a Server with the agent's public key, automatic image pruning off.
+5. Console: a Stack named `ircd-<name>` on that Server, tagged `ircd`, taking `compose.yaml` from this repository, with the project name `nefarious` and the server's values from `.env.example` as its Environment. Auto-update off.
+6. Console: the owner's access to their own Server and Stack.
 
 ## Help
 

@@ -187,7 +187,7 @@ features {
    # Your server's certificate, installed as tls/fullchain.pem.
    "GITSYNC_CERT_TAG" = "CHANGEME.afternet.org-cert";
 
-   # The deploy key. The ircd creates it at the first sync; its public half
+   # The deploy key (README.md, step 3). Its public half
    # (gitsync/ssh/id_ed25519.pub) needs read access to the repository.
    "GITSYNC_SSH_KEY" = "gitsync/ssh/id_ed25519";
 
