@@ -1,74 +1,51 @@
-# AfterNET ircd deployment
+# Setting up an AfterNET IRC server
 
-This repository holds the standard way to run an AfterNET IRC server: the [nefarious2](https://github.com/evilnet/nefarious2) IRCv3 branch in Docker, managed from AfterNET's console at `komodo.afternet.org`.
+This guide is for the admin of a new AfterNET server. It takes a Linux machine to a linked server in eight steps. You need an accepted link application first.
 
-| File | What it is |
-| --- | --- |
-| `compose.yaml` | The ircd. The same file for every server. |
-| `.env.example` | The settings that differ per server. |
-| `ircd.conf.example` | The starting configuration file for a server. |
-| `agent/` | The console's agent, which runs on each server. |
+Your server runs [nefarious2](https://github.com/evilnet/nefarious2) in Docker. A small agent connects it to AfterNET's console at `komodo.afternet.org`, which shows its state and logs and can restart and upgrade it.
 
-Nothing in this repository is secret. Link passwords, operator passwords and TLS keys never go in here.
+## Before you start
 
-## How the pieces fit
+**The machine:**
 
-- **The ircd** is one container, `nefarious`, from the image `ghcr.io/evilnet/nefarious2`.
-- **Its files** live in one directory on the server, `/srv/ircd` unless you choose another: `ircd.conf`, the TLS key, the databases and the logs.
-- **The network's shared configuration** (links, features, blocklists, your server's certificate) comes from a private git repository. The ircd pulls it by itself every few minutes, using a deploy key that stays on your server. IRCv3 servers follow its `ircv3` branch.
-- **The console** shows the server's state and logs, and can restart or upgrade the ircd. A small agent on your server connects out to it.
-
-## What the console can do on your server
-
-The agent holds the Docker socket. Whoever administers AfterNET's console can therefore do anything on your server that Docker can do, and that amounts to root. You accept that when you connect. The agent is configured with console terminals turned off, which removes the ordinary way in but does not change that fact.
-
-The server stays yours. To cut the console off, run `docker compose down` in `agent/`. The ircd keeps running.
-
-## Onboarding a new server
-
-For the person who runs the server. You need an accepted link application first.
-
-### What you get from a network admin
-
-- your server's name (`<name>.afternet.org`) and its numeric;
-- your server's name in the console;
-- your certificate's private key, encrypted so that only your server can read it (step 5).
-
-### What you send back
-
-Neither of these is secret. Send them by email, or as a paste.
-
-- the agent's public key (step 2);
-- the ircd's deploy key (step 3).
-
-### 1. Prepare the machine
-
-- An x86_64 Linux server with at least 512 MB of RAM and 3 GB of free disk.
-- [Docker Engine](https://docs.docker.com/engine/install/) with the Compose plugin, and the `age` tool (`sudo apt install age` on Debian and Ubuntu).
-- A synchronised clock. Other servers refuse a link from a server whose clock is off.
-- Inbound TCP ports open in your firewall and at your hosting provider: 6667, 6697, 7000 and 9998 for clients, and 4497 for the network link.
+- x86_64 Linux, at least 512 MB of RAM and 3 GB of free disk, with a synchronised clock.
+- [Docker Engine](https://docs.docker.com/engine/install/) with the Compose plugin, plus `git` and `age` (`sudo apt install git age` on Debian and Ubuntu).
+- Inbound TCP ports open: 6667, 6697, 7000 and 9998 for clients, 4497 for the network link.
 - Outbound access to `komodo.afternet.org` and `ghcr.io` on port 443, and to `gitlab.com` on port 22.
 
-### 2. Connect the console agent
+**From a network admin:** your server's name (`<name>.afternet.org`), its numeric, and its name in the console.
+
+**Know this first:** the agent has full control of Docker on your machine, so AfterNET's console admins can do anything there that Docker can, which amounts to root. To cut the console off at any time, run `sudo docker compose down` in `agent/`. The ircd keeps running.
+
+## Steps
+
+### 1. Get the files
 
 ```bash
 git clone https://github.com/Afternet-IRC-Network/ircd-deploy.git
-cd ircd-deploy/agent
-cp periphery.env.example periphery.env
+cd ircd-deploy
 ```
 
-Edit `periphery.env` and set `PERIPHERY_CONNECT_AS` to your server's name in the console. Then:
+Run every command in this guide from this directory.
+
+### 2. Start the console agent
 
 ```bash
-sudo docker compose up -d
-sudo docker compose logs periphery | grep "Public Key"
+cp agent/periphery.env.example agent/periphery.env
 ```
 
-Send the key on that line to the network admin. Until they add it, the agent's log says it cannot connect; that is expected. Once they have, the log shows `Logged in to Komodo Core`.
+Edit `agent/periphery.env` and set `PERIPHERY_CONNECT_AS` to your server's name in the console. Then:
 
-The file already contains the console's own public key, so your agent will talk to AfterNET's console and no other.
+```bash
+cd agent
+sudo docker compose up -d
+sudo docker compose logs periphery | grep "Public Key"
+cd ..
+```
 
-### 3. Create the ircd's directory and its deploy key
+Keep the key on that line for step 4.
+
+### 3. Make the ircd's directory and key
 
 ```bash
 sudo mkdir -p /srv/ircd/{tls,gitsync/ssh,logs} /srv/ircd/data/{history,metadata,webpush}
@@ -77,33 +54,28 @@ sudo chown -R 1234:1234 /srv/ircd/tls /srv/ircd/gitsync /srv/ircd/logs /srv/ircd
 sudo cat /srv/ircd/gitsync/ssh/id_ed25519.pub
 ```
 
-The ircd runs as user id 1234 inside its container, which is why those directories belong to that id.
+The last command prints one line starting `ssh-ed25519`. Keep it for step 4.
 
-The last command prints the deploy key's public half, one line starting `ssh-ed25519`. Send that line to the network admin. It does two jobs:
+### 4. Send both keys to the network admin
 
-- it lets your ircd read the network's shared configuration;
-- the network admin encrypts your certificate's private key to it, so that only your server can read the key (step 5).
+Send the agent's key from step 2 and the `ssh-ed25519` line from step 3. Neither is secret: email or a paste is fine.
 
-The private half, `id_ed25519`, never leaves your server.
+The network admin adds your server to the network and sends back one file, `privkey.pem.age`. Carry on with step 5 while you wait.
 
-### 4. Put `ircd.conf` in place
-
-From the `ircd-deploy` directory, copy the starting file:
+### 5. Add yourself as an operator
 
 ```bash
 sudo cp ircd.conf.example /srv/ircd/ircd.conf
 sudo chmod 644 /srv/ircd/ircd.conf
+sudo docker run --rm --entrypoint /home/nefarious/bin/umkpasswd \
+  ghcr.io/evilnet/nefarious2:ircv3 -m bcrypt 'your-password'
 ```
 
-Then edit `/srv/ircd/ircd.conf` and add an `Operator` block for yourself. The file shows the block and the command that makes the password hash.
+Edit `/srv/ircd/ircd.conf`: remove the `#` from the `Operator` block, and put in your nick and the password hash the last command printed. Leave the rest of the file as it is.
 
-Leave the rest as it is. Your server's name is not in this file: it is set once, as `IRCD_GENERAL_NAME` (step 6). The file is short on purpose: the network's settings, such as the IRCv3 features and the blocklists, come from the shared configuration, so every server has the same ones. If you ever send the file to someone, take the passwords out first.
+### 6. Install the TLS key
 
-### 5. Put the TLS key in place
-
-Your server's certificate is issued by AfterNET and reaches your server through the shared configuration. The ircd installs it as `/srv/ircd/tls/fullchain.pem` and keeps it current.
-
-The network admin sends you the matching private key as an encrypted file, `privkey.pem.age`. Decrypt it with your deploy key:
+When `privkey.pem.age` arrives, put it in this directory and decrypt it:
 
 ```bash
 sudo age -d -i /srv/ircd/gitsync/ssh/id_ed25519 -o /srv/ircd/tls/privkey.pem privkey.pem.age
@@ -111,68 +83,50 @@ sudo chown 1234:1234 /srv/ircd/tls/privkey.pem
 sudo chmod 600 /srv/ircd/tls/privkey.pem
 ```
 
-The key stays the same when the certificate is renewed, so this is done once.
+The certificate itself arrives on its own once the ircd is running, and renews on its own.
 
-### 6. Start the ircd
-
-The network admin creates your ircd in the console and deploys it, or gives you the rights to. To start it by hand instead, from the `ircd-deploy` directory:
+### 7. Start the ircd
 
 ```bash
-cp .env.example .env      # then fill in .env: your server's name and numeric
+cp .env.example .env
+```
+
+Edit `.env`: set your server's name, description, numeric and admin contact. Then:
+
+```bash
 sudo docker compose up -d
 ```
 
-Once the network admin has added your deploy key, the ircd picks up the network configuration at its next sync, or at once when an operator gives the command `/GITSYNC force`. `/GITSYNC pubkey` shows the deploy key again.
-
-### 7. Check
+### 8. Check
 
 ```bash
-sudo docker ps                       # nefarious should be "healthy"
+sudo docker ps                         # nefarious should be "healthy"
 sudo docker logs --tail 50 nefarious
 ```
 
-On IRC, as an operator: `/GITSYNC status` should show a successful sync, and `/MAP` should show your server linked.
+Connect to your server with an IRC client and `/OPER <nick> <password>`. Then:
 
-## Changing the configuration
+- `/GITSYNC status` should show a successful sync.
+- `/MAP` should show your server linked to the network.
 
-Edit `/srv/ircd/ircd.conf` in place. Do not swap a new file into its place: Docker mounts that exact file, so the container would keep seeing the old one until it is recreated. Check the file before applying it, from the directory that holds `compose.yaml` and your `.env`:
+If the sync has not happened yet, `/GITSYNC force` runs one now.
+
+## Afterwards
+
+**Changing `ircd.conf`:** edit `/srv/ircd/ircd.conf` in place; do not replace the file with a new one. Check it, then `/REHASH` as an operator:
 
 ```bash
 sudo docker compose run --rm --no-deps nefarious /home/nefarious/bin/ircd -n -k -f ircd.conf
 ```
 
-A good file prints `Configuration file ircd.conf checked okay.` Then `/REHASH` as an operator.
+A good file prints `Configuration file ircd.conf checked okay.`
 
-## Upgrading the ircd
+**Network settings** such as features, links and blocklists are shared by every server and arrive through the sync. Ask a network admin to change those.
 
-Nobody needs to push to this repository to upgrade an ircd. The version a server runs is the image tag in its `IRCD_VERSION` setting, and the images are built by the nefarious2 repository itself on every change to the IRCv3 branch:
-
-- `ircv3` is the newest build;
-- `ircv3.2-upgrade-<commit>` is one fixed build.
-
-To upgrade, change `IRCD_VERSION` (in the Stack's Environment in the console, or in `.env`) and deploy. With `ircv3`, deploying again fetches the newest build.
-
-An upgrade restarts the ircd. That disconnects its users and its link to the network, so agree on a time with a network admin first.
-
-This repository changes only when the way the ircd is run changes: ports, mounts, the agent's version.
-
-## For network admins
-
-For each new server:
-
-1. DNS: `<name>.afternet.org`.
-2. Shared configuration: the server's Connect block and its certificate tag, and the server's deploy key as a read-only deploy key. Make changes on `master`, then merge `master` into `ircv3`, which is `master` plus the settings for IRCv3 servers.
-3. The private key of the server's certificate, encrypted to that same deploy key and sent to the server's admin:
-
-   ```bash
-   age -a -R <name>.pub -o privkey.pem.age privkey.pem
-   ```
-
-   `<name>.pub` is a file holding the one line the admin sent. The result is text and can go by email or as a paste.
-4. Console: a Server with the agent's public key, automatic image pruning off.
-5. Console: a Stack named `ircd-<name>` on that Server, tagged `ircd`, taking `compose.yaml` from this repository, with the project name `nefarious` and the server's values from `.env.example` as its Environment. Auto-update off.
-6. Console: the owner's access to their own Server and Stack.
+**Upgrading:** `sudo docker compose pull && sudo docker compose up -d`. This restarts the ircd and disconnects its users, so agree on a time with a network admin first.
 
 ## Help
 
 Ask in #afternet on AfterNET, or write to support@afternet.org.
+
+Network admins: see [NETWORK-ADMIN.md](NETWORK-ADMIN.md).

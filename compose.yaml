@@ -6,7 +6,7 @@
 #   - the files in IRCD_DIR on the server: ircd.conf, the TLS key, the databases
 #
 # Run it by hand with `docker compose up -d` next to a filled-in .env, or let the
-# AfterNET console (Komodo) deploy it as the Stack `ircd-<name>`; see README.md.
+# AfterNET console (Komodo) deploy it as the Stack `ircd-<name>`; see NETWORK-ADMIN.md.
 
 name: nefarious
 
