@@ -88,17 +88,16 @@ The private half, `id_ed25519`, never leaves your server.
 
 ### 4. Put `ircd.conf` in place
 
-From the `ircd-deploy` directory, copy the starting file and put your server's short name into it. For `example.afternet.org` the short name is `example`:
+From the `ircd-deploy` directory, copy the starting file:
 
 ```bash
 sudo cp ircd.conf.example /srv/ircd/ircd.conf
-sudo sed -i 's/CHANGEME/example/g' /srv/ircd/ircd.conf
 sudo chmod 644 /srv/ircd/ircd.conf
 ```
 
 Then edit `/srv/ircd/ircd.conf` and add an `Operator` block for yourself. The file shows the block and the command that makes the password hash.
 
-Leave the rest as it is. The file is short on purpose: the network's settings, such as the IRCv3 features and the blocklists, come from the shared configuration, so every server has the same ones. If you ever send the file to someone, take the passwords out first.
+Leave the rest as it is. Your server's name is not in this file: it is set once, as `IRCD_GENERAL_NAME` (step 6). The file is short on purpose: the network's settings, such as the IRCv3 features and the blocklists, come from the shared configuration, so every server has the same ones. If you ever send the file to someone, take the passwords out first.
 
 ### 5. Put the TLS key in place
 
@@ -119,7 +118,7 @@ The key stays the same when the certificate is renewed, so this is done once.
 The network admin creates your ircd in the console and deploys it, or gives you the rights to. To start it by hand instead, from the `ircd-deploy` directory:
 
 ```bash
-cp .env.example .env      # then fill in .env
+cp .env.example .env      # then fill in .env: your server's name and numeric
 sudo docker compose up -d
 ```
 
