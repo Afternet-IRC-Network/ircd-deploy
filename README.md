@@ -79,10 +79,10 @@ The ircd runs as user id 1234 inside its container, which is why those directori
 
 ### 4. Put `ircd.conf` in place
 
-Copy the starting file and put your server's short name into it. For `example.afternet.org` the short name is `example`:
+From the `ircd-deploy` directory, copy the starting file and put your server's short name into it. For `example.afternet.org` the short name is `example`:
 
 ```bash
-sudo cp ircd-deploy/ircd.conf.example /srv/ircd/ircd.conf
+sudo cp ircd.conf.example /srv/ircd/ircd.conf
 sudo sed -i 's/CHANGEME/example/g' /srv/ircd/ircd.conf
 sudo chmod 644 /srv/ircd/ircd.conf
 ```
@@ -107,10 +107,9 @@ sudo chmod 600 /srv/ircd/tls/privkey.pem
 
 ### 6. Start the ircd and send its deploy key
 
-The network admin creates your ircd in the console and deploys it, or gives you the rights to. To start it by hand instead:
+The network admin creates your ircd in the console and deploys it, or gives you the rights to. To start it by hand instead, from the `ircd-deploy` directory:
 
 ```bash
-cd ircd-deploy
 cp .env.example .env      # then fill in .env
 sudo docker compose up -d
 ```
