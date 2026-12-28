@@ -43,8 +43,8 @@ services:
       - "7000:7000"   # IRC (plaintext)
       - "9998:9998"   # IRC (TLS, websocket autodetect)
       - "4497:4497"   # Server link (TLS)
-      # Paste service. Loopback only: it needs an HTTPS proxy in front of it.
-      - "127.0.0.1:8444:8444"
+      # Paste links (HTTPS), served by the ircd itself.
+      - "${PASTE_PORT:-8444}:8444"
 
     # The settings that contain the server's name; ircd.conf includes this file.
     configs:
@@ -79,10 +79,9 @@ configs:
       features {
          # The server's certificate, installed by gitsync as tls/fullchain.pem.
          "GITSYNC_CERT_TAG" = "${IRCD_GENERAL_NAME}-cert";
-         # Paste links are PASTE_URL_BASE + "/p/<id>". The paste service is
-         # published on 127.0.0.1:8444 only: an HTTPS proxy on the server has
-         # to serve it at this address.
-         "PASTE_URL_BASE" = "https://${IRCD_GENERAL_NAME}";
+         # Paste links are PASTE_URL_BASE + "/p/<id>": the ircd serves them
+         # itself, with the server's certificate, on the paste port.
+         "PASTE_URL_BASE" = "https://${IRCD_GENERAL_NAME}:${PASTE_PORT:-8444}";
       };
 
 # IPv6 is on so that clients arriving over IPv6 keep their own addresses

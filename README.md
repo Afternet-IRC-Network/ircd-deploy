@@ -10,7 +10,7 @@ Your server runs [nefarious2](https://github.com/evilnet/nefarious2) in Docker. 
 
 - x86_64 Linux, at least 512 MB of RAM and 3 GB of free disk, with a synchronised clock.
 - [Docker Engine](https://docs.docker.com/engine/install/) with the Compose plugin, plus `git` and `age` (`sudo apt install git age` on Debian and Ubuntu).
-- Inbound TCP ports open: 6667, 6697, 7000 and 9998 for clients, 4497 for the network link.
+- Inbound TCP ports open: 6667, 6697, 7000 and 9998 for clients, 4497 for the network link, and 8444 for paste links (long messages shown as a web page).
 - Outbound access to `komodo.afternet.org` and `ghcr.io` on port 443, and to `gitlab.com` on port 22.
 
 **From a network admin:** your server's name (`<name>.afternet.org`), its numeric, and its name in the console.
@@ -103,7 +103,7 @@ Skip this step if the machine has no IPv6: `ip -6 route show default` prints not
 cp .env.example .env
 ```
 
-Edit `.env`: set your server's name, description, numeric and admin contact. Then:
+Edit `.env`: set your server's name, description, numeric and admin contact. If something else on the machine already uses port 8444, set `PASTE_PORT` to a free port and open that one instead. Then:
 
 ```bash
 sudo docker compose up -d
