@@ -84,3 +84,13 @@ configs:
          # to serve it at this address.
          "PASTE_URL_BASE" = "https://${IRCD_GENERAL_NAME}";
       };
+
+# IPv6 is on so that clients arriving over IPv6 keep their own addresses
+# instead of all appearing as one Docker address. The host needs the setting
+# from the README's "Keep IPv6 working" step.
+networks:
+  default:
+    enable_ipv6: true
+    ipam:
+      config:
+        - subnet: fd00:af7e:6667::/64

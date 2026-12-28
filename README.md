@@ -1,6 +1,6 @@
 # Setting up an AfterNET IRC server
 
-This guide is for the admin of a new AfterNET server. It takes a Linux machine to a linked server in eight steps. You need an accepted link application first.
+This guide is for the admin of a new AfterNET server. It takes a Linux machine to a linked server in nine steps. You need an accepted link application first.
 
 Your server runs [nefarious2](https://github.com/evilnet/nefarious2) in Docker. A small agent connects it to AfterNET's console at `komodo.afternet.org`, which shows its state and logs and can restart and upgrade it.
 
@@ -85,7 +85,19 @@ sudo chmod 600 /srv/ircd/tls/privkey.pem
 
 The certificate itself arrives on its own once the ircd is running, and renews on its own.
 
-### 7. Start the ircd
+### 7. Keep IPv6 working
+
+The ircd's Docker network uses IPv6, so that clients arriving over IPv6 keep their own addresses. Docker turns on IPv6 forwarding for it, and a machine that gets its IPv6 route from router advertisements (most hosting providers) then loses that route. This setting prevents it:
+
+```bash
+IF=$(ip -6 route show default | sed -n 's/.* dev \([^ ]*\).*/\1/p' | head -1)
+echo "net.ipv6.conf.$IF.accept_ra = 2" | sudo tee /etc/sysctl.d/90-ipv6-accept-ra.conf
+sudo sysctl -p /etc/sysctl.d/90-ipv6-accept-ra.conf
+```
+
+Skip this step if the machine has no IPv6: `ip -6 route show default` prints nothing.
+
+### 8. Start the ircd
 
 ```bash
 cp .env.example .env
@@ -97,11 +109,12 @@ Edit `.env`: set your server's name, description, numeric and admin contact. The
 sudo docker compose up -d
 ```
 
-### 8. Check
+### 9. Check
 
 ```bash
 sudo docker ps                         # nefarious should be "healthy"
 sudo docker logs --tail 50 nefarious
+ip -6 route show default               # still prints a route, if the machine has IPv6
 ```
 
 Connect to your server with an IRC client and `/OPER <nick> <password>`. Then:
