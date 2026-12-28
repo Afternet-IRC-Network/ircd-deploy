@@ -1,0 +1,68 @@
+# The standard AfterNET ircd: nefarious2 (IRCv3 branch) in Docker.
+#
+# The same file runs on every AfterNET server. What differs per server is in two
+# places, neither of them in this repository:
+#   - the values in .env (see .env.example): name, numeric, version, directory
+#   - the files in IRCD_DIR on the server: ircd.conf, the TLS key, the databases
+#
+# Run it by hand with `docker compose up -d` next to a filled-in .env, or let the
+# AfterNET console (Komodo) deploy it as the Stack `ircd-<name>`; see README.md.
+
+name: nefarious
+
+services:
+  nefarious:
+    container_name: nefarious
+    # IRCD_VERSION is an image tag. `ircv3` follows the newest build of the IRCv3
+    # branch; `ircv3.2-upgrade-<7 char commit>` is one fixed build.
+    image: ghcr.io/evilnet/nefarious2:${IRCD_VERSION:-ircv3}
+    restart: unless-stopped
+
+    # The container runs as uid/gid 1234 (nefarious). Every directory below must
+    # be owned by 1234:1234 on the host; ircd.conf only needs to be readable.
+    volumes:
+      # The server's configuration. It must exist before the first start: for a
+      # missing file Docker creates a directory, and the ircd cannot read that.
+      - ${IRCD_DIR:-/srv/ircd}/ircd.conf:/home/nefarious/ircd/ircd.conf:ro
+      # fullchain.pem (kept current by gitsync from the server's cert tag, so
+      # this must be a directory mount) and privkey.pem (mode 0600).
+      - ${IRCD_DIR:-/srv/ircd}/tls:/home/nefarious/ircd/tls
+      # gitsync state: the network configuration it pulls, its git checkout
+      # and the deploy key it reads the network repository with.
+      - ${IRCD_DIR:-/srv/ircd}/gitsync:/home/nefarious/ircd/gitsync
+      # Databases: chat history, metadata and bouncer sessions, web push.
+      - ${IRCD_DIR:-/srv/ircd}/data/history:/home/nefarious/ircd/history
+      - ${IRCD_DIR:-/srv/ircd}/data/metadata:/home/nefarious/ircd/metadata
+      - ${IRCD_DIR:-/srv/ircd}/data/webpush:/home/nefarious/ircd/webpush
+      # User, oper, network and iauth logs. The main log goes to `docker logs`.
+      - ${IRCD_DIR:-/srv/ircd}/logs:/home/nefarious/ircd/logs
+
+    ports:
+      - "6667:6667"   # IRC (plaintext)
+      - "6697:6697"   # IRC (TLS, websocket autodetect)
+      - "7000:7000"   # IRC (plaintext)
+      - "9998:9998"   # IRC (TLS, websocket autodetect)
+      - "4497:4497"   # Server link (TLS)
+      # Paste service. Loopback only: it needs an HTTPS proxy in front of it.
+      - "127.0.0.1:8444:8444"
+
+    environment:
+      IRCD_GENERAL_NAME: ${IRCD_GENERAL_NAME:?set IRCD_GENERAL_NAME in .env}
+      IRCD_GENERAL_DESCRIPTION: ${IRCD_GENERAL_DESCRIPTION:?set IRCD_GENERAL_DESCRIPTION in .env}
+      IRCD_GENERAL_NUMERIC: ${IRCD_GENERAL_NUMERIC:?set IRCD_GENERAL_NUMERIC in .env}
+      IRCD_ADMIN_LOCATION: ${IRCD_ADMIN_LOCATION:?set IRCD_ADMIN_LOCATION in .env}
+      IRCD_ADMIN_CONTACT: ${IRCD_ADMIN_CONTACT:?set IRCD_ADMIN_CONTACT in .env}
+
+    healthcheck:
+      test: ["CMD", "pgrep", "-x", "ircd"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+    # The main log is docker's json log; cap it.
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"

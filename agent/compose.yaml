@@ -1,0 +1,32 @@
+# The AfterNET console's agent (Komodo Periphery) for one server.
+#
+# The agent dials out to the console; it opens no port on this server. It holds
+# the Docker socket, so whoever administers the console can do anything on this
+# server that Docker can, which amounts to root. See README.md.
+#
+# Start:            docker compose up -d
+# Its public key:   docker compose logs periphery | grep "Public Key"
+# Cut the console off:  docker compose down     (the ircd keeps running)
+
+name: komodo-agent
+
+services:
+  periphery:
+    image: ghcr.io/moghtech/komodo-periphery:2.4.0   # keep in step with the console
+    container_name: komodo-periphery
+    init: true
+    restart: unless-stopped
+    env_file: ./periphery.env
+    volumes:
+      - keys:/config/keys
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /proc:/proc
+      # Where the console keeps the stacks it deploys here. Must be the same
+      # path inside and outside the container.
+      - /etc/komodo:/etc/komodo
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }
+
+volumes:
+  keys:
